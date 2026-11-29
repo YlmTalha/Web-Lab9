@@ -1,0 +1,13 @@
+# Local MongoDB for the Reading List app — start it with: docker compose up -d
+services:
+  mongo:
+    image: mongo:8 # pinned to a major version
+    container_name: readinglist-mongo
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:27017:27017" # published to this computer only
+    volumes:
+      - mongo-data:/data/db # data survives container restarts and "docker compose down"
+
+volumes:
+  mongo-data:
