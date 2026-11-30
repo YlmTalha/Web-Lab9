@@ -1,308 +1,126 @@
-# Assignment 9 – Reading List (Express API + React client)
+# Assignment 10 – Reading List with MongoDB (Express + Mongoose + React)
 
 Web Programming – Fall 2026 · Talha Yılmaz (230408032)
 
-A full-stack Reading List app: a REST API written with Node.js + Express 5 (data kept in memory) and a React client built with Vite. The client talks to the server directly; CORS is handled by the server with the `cors` package (no Vite proxy).
+The Reading List app from Assignment 9, now with a real database: books and authors are stored in MongoDB (run locally with Docker Compose) and accessed through Mongoose. Every book references an author (`populate`), and tags are embedded in the book.
+
+Assignment 9 ends at the git tag `assignment9-final`; the commits for this assignment come after it.
 
 ## How to install and run
 
-Requirements: Node.js (current LTS) and npm.
+Requirements: Node.js (current LTS), npm, Docker Desktop.
 
-**Server** (port 3000 by default)
+**1. Database** (from the repository root)
+
+```bash
+docker compose up -d      # MongoDB 8 on 127.0.0.1:27017, data in the named volume "mongo-data"
+docker compose ps         # STATUS should be "Up"
+```
+
+> The image is pinned to `mongo:8.0.4`. Newer 8.x images exit at startup on the Linux kernel that Docker Desktop currently uses (6.19+, MongoDB issue SERVER-121912).
+
+**2. Server** (port 3000)
 
 ```bash
 cd server
+cp .env.example .env      # PORT, CLIENT_ORIGIN, MONGODB_URI
 npm install
-npm run dev        # node --watch server.js   (or: npm start)
+npm run seed              # empties both collections, inserts 5 authors and 8 books
+npm run dev               # node --env-file=.env --watch server.js   (or: npm start)
 ```
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` | `3000` | Port the API listens on |
 | `CLIENT_ORIGIN` | `http://localhost:5173` | The only origin allowed by CORS |
+| `MONGODB_URI` | `mongodb://127.0.0.1:27017/readinglist` | MongoDB connection string |
 
-See `server/.env.example`. Example: `PORT=4000 CLIENT_ORIGIN=http://localhost:5173 npm run dev`
+The server connects to MongoDB **before** it listens. If the database is not reachable it prints a clear message and exits with code 1 (after `serverSelectionTimeoutMS: 3000`).
 
-**Client** (port 5173, Vite)
+**3. Client** (port 5173)
 
 ```bash
 cd client
-cp .env.example .env   # VITE_API_URL=http://localhost:3000
+cp .env.example .env      # VITE_API_URL=http://localhost:3000
 npm install
 npm run dev
 ```
 
-| Variable | Default | Meaning |
-|---|---|---|
-| `VITE_API_URL` | `http://localhost:3000` | Base URL of the API |
-
-Open http://localhost:5173 with the server running.
-
 ## File organization
 
 ```
-assignment9/
+├─ compose.yaml            MongoDB service (mongo:8.0.4, 127.0.0.1 only, named volume)
 ├─ server/
-│  ├─ server.js        Express app: CORS, express.json(), routes, 404 fallback, error middleware
-│  ├─ booksStore.js    In-memory data (6 seed books); async functions, immutable updates
-│  ├─ validate.js      Hand-written validation for ids, books and query options
-│  └─ package.json     "type": "module", start/dev scripts, express + cors
-├─ client/
-│  ├─ src/
-│  │  ├─ api/books.js  All fetch calls + shared request() helper
-│  │  ├─ components/   BookControls, BookList, BookForm, StatsPanel
-│  │  ├─ App.jsx       State, AbortController, add/edit/toggle/rate/delete
-│  │  └─ main.jsx
-│  ├─ .env.example
-│  └─ index.html
-├─ .gitignore          node_modules, dist, .env
+│  ├─ models/
+│  │  ├─ Author.js         name (unique, case-insensitive), born
+│  │  ├─ Book.js           title, author (ref), year, genre, read, rating, tags; unique (title, author)
+│  │  └─ toJSON.js         shared toJSON transform: _id → id, hides __v
+│  ├─ server.js            connection, routes, error translation helper, 404 fallback, error middleware
+│  ├─ seed.js              npm run seed
+│  └─ .env.example
+├─ client/src/
+│  ├─ api/request.js       shared request helper (errors + details, 204, headers)
+│  ├─ api/books.js         book requests, reads X-Total-Count
+│  ├─ api/authors.js       author requests
+│  ├─ components/          BookControls, BookForm, BookList, AuthorPanel, Pagination, StatsPanel, ErrorMessage
+│  └─ App.jsx
+├─ docs/curl-evidence.sh   runs the evidence requests and writes docs/evidence.md
 └─ README.md
 ```
 
-### API summary
+## API summary
 
 | Method and path | Success | Errors |
 |---|---|---|
-| `GET /api/books` (genre, read, q, sort, order, limit, page) | 200 | 400 |
-| `GET /api/books/:id` | 200 | 400, 404 |
+| `GET /api/authors` (sorted by name) | 200 | – |
+| `GET /api/authors/:id` | 200 | 400, 404 |
+| `POST /api/authors` | 201 + `Location` | 400, 409 |
+| `PATCH /api/authors/:id` | 200 | 400, 404, 409 |
+| `DELETE /api/authors/:id` | 204 | 400, 404, 409 (author still has books) |
+| `GET /api/books` (genre, read, author, tag, q, sort, order, limit, page) | 200 + `X-Total-Count` | 400 |
+| `GET /api/books/:id` (author populated) | 200 | 400, 404 |
 | `POST /api/books` | 201 + `Location` | 400, 409 |
 | `PUT /api/books/:id` | 200 | 400, 404, 409 |
 | `PATCH /api/books/:id` | 200 | 400, 404, 409 |
 | `DELETE /api/books/:id` | 204 | 400, 404 |
 | `GET /api/stats` | 200 | – |
-| `GET /api/crash` | – | 500 (kept on purpose, see below) |
 
-`GET /api/crash` is a test route that throws inside an async handler. I kept it to show that the error middleware catches it and answers `500 {"error":"Something went wrong"}` without a stack trace (the error is only logged on the server).
+Errors always look like `{ "error": "..." }`; a validation failure also has `"details": [ ... ]` with one message per failing field. All database errors go through one helper, `sendDbError()`: `ValidationError` → 400, `CastError` → 400, duplicate key `11000` → 409, anything else → error middleware → 500.
 
-## Testing evidence (curl)
+**Sorting by rating:** MongoDB treats `null` as smaller than any number. So with `sort=rating&order=asc` the books without a rating come **first**, and with `order=desc` they come **last**. I kept the database's order instead of re-sorting in JavaScript, because re-sorting would break paging (each page is cut by the database).
 
-Headers such as `Date`, `Connection` and `X-Powered-By` were removed to keep the output short.
+## Testing evidence
 
-**1. Stats before any change (200)**
-
-```
-$ curl --include 'http://localhost:3000/api/stats'
-HTTP/1.1 200 OK
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 125
-
-{"total":6,"read":4,"unread":2,"averageRating":4,"byGenre":{"fiction":1,"fantasy":2,"science":1,"history":1,"non-fiction":1}}
-
-```
-
-**2. List with two query parameters (200)**
-
-```
-$ curl --include 'http://localhost:3000/api/books?genre=fantasy&sort=year&order=desc'
-HTTP/1.1 200 OK
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 235
-
-[{"id":5,"title":"The Name of the Wind","author":"Patrick Rothfuss","year":2007,"genre":"fantasy","read":false,"rating":null},{"id":2,"title":"The Hobbit","author":"J.R.R. Tolkien","year":1937,"genre":"fantasy","read":true,"rating":4}]
-
-```
-
-**3. One book (200)**
-
-```
-$ curl --include http://localhost:3000/api/books/1
-HTTP/1.1 200 OK
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 101
-
-{"id":1,"title":"Dune","author":"Frank Herbert","year":1965,"genre":"fiction","read":true,"rating":5}
-
-```
-
-**4. Create a book (201 + Location)**
-
-```
-$ curl --include -X POST http://localhost:3000/api/books -H 'Content-Type: application/json' -d '{"title":"Neuromancer","author":"William Gibson","year":1984,"genre":"fiction"}'
-HTTP/1.1 201 Created
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Location: /api/books/7
-Content-Type: application/json; charset=utf-8
-Content-Length: 113
-
-{"id":7,"title":"Neuromancer","author":"William Gibson","year":1984,"genre":"fiction","read":false,"rating":null}
-
-```
-
-**5. Invalid body (400)**
-
-```
-$ curl --include -X POST http://localhost:3000/api/books -H 'Content-Type: application/json' -d '{"title":"","author":"Someone","year":3000,"genre":"poetry"}'
-HTTP/1.1 400 Bad Request
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 57
-
-{"error":"title must be a string of 1 to 100 characters"}
-
-```
-
-**6. Repeated query parameter (400)**
-
-```
-$ curl --include 'http://localhost:3000/api/books?genre=fiction&genre=history'
-HTTP/1.1 400 Bad Request
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 58
-
-{"error":"query parameter \"genre\" must not be repeated"}
-
-```
-
-**7. Missing book (404)**
-
-```
-$ curl --include http://localhost:3000/api/books/99
-HTTP/1.1 404 Not Found
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 29
-
-{"error":"Book 99 not found"}
-
-```
-
-**8. Duplicate title + author, different case (409)**
-
-```
-$ curl --include -X POST http://localhost:3000/api/books -H 'Content-Type: application/json' -d '{"title":"dune","author":"FRANK HERBERT","year":1965,"genre":"fiction"}'
-HTTP/1.1 409 Conflict
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 52
-
-{"error":"\"dune\" by FRANK HERBERT already exists"}
-
-```
-
-**9. PATCH book 7: only read and rating change, other fields are kept (200)**
-
-```
-$ curl --include -X PATCH http://localhost:3000/api/books/7 -H 'Content-Type: application/json' -d '{"read":true,"rating":5}'
-HTTP/1.1 200 OK
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 109
-
-{"id":7,"title":"Neuromancer","author":"William Gibson","year":1984,"genre":"fiction","read":true,"rating":5}
-
-```
-
-**10. PUT book 7: the whole book is replaced; fields not sent go back to defaults (read false, rating null) (200)**
-
-```
-$ curl --include -X PUT http://localhost:3000/api/books/7 -H 'Content-Type: application/json' -d '{"title":"Neuromancer","author":"William Gibson","year":1984,"genre":"science"}'
-HTTP/1.1 200 OK
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 113
-
-{"id":7,"title":"Neuromancer","author":"William Gibson","year":1984,"genre":"science","read":false,"rating":null}
-
-```
-
-**11. Stats after the changes (200) – total is now 7**
-
-```
-$ curl --include 'http://localhost:3000/api/stats'
-HTTP/1.1 200 OK
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 125
-
-{"total":7,"read":4,"unread":3,"averageRating":4,"byGenre":{"fiction":1,"fantasy":2,"science":2,"history":1,"non-fiction":1}}
-
-```
-
-**12. Delete (204, no body)**
-
-```
-$ curl --include -X DELETE http://localhost:3000/api/books/7
-HTTP/1.1 204 No Content
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-
-
-```
-
-**13. Same delete repeated (404)**
-
-```
-$ curl --include -X DELETE http://localhost:3000/api/books/7
-HTTP/1.1 404 Not Found
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 28
-
-{"error":"Book 7 not found"}
-
-```
-
-**14. Preflight (OPTIONS) as the browser sends it before a PATCH**
-
-```
-$ curl --include -X OPTIONS http://localhost:3000/api/books/1 -H 'Origin: http://localhost:5173' -H 'Access-Control-Request-Method: PATCH' -H 'Access-Control-Request-Headers: content-type'
-HTTP/1.1 204 No Content
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin, Access-Control-Request-Headers
-Access-Control-Allow-Methods: GET,HEAD,PUT,PATCH,POST,DELETE
-Access-Control-Allow-Headers: content-type
-Content-Length: 0
-
-
-```
-
-### Preflight in the browser (Network tab)
-
-When the client toggles "read" it sends a `PATCH` with `Content-Type: application/json`. This is not a "simple" request, so in the Network tab there is first an **OPTIONS** request to `http://localhost:3000/api/books/:id` with status **204**. Its response headers are `Access-Control-Allow-Origin: http://localhost:5173`, `Access-Control-Allow-Methods: GET,HEAD,PUT,PATCH,POST,DELETE` and `Access-Control-Allow-Headers: content-type`. Only after that does the real `PATCH` request appear (status 200). Request 14 above shows the same exchange with curl.
+EVIDENCE_PLACEHOLDER
 
 ## Reasoning questions
 
-**1. Parameters.** The id identifies one specific resource, so it is part of the path (`/api/books/3` *is* book 3). `genre` and `sort` do not identify a resource; they only change how the same list is shown, and they are optional and can be combined, so they belong in the query string. If the id were in the query string (`/api/books?id=3`) the URL would look like a filtered list instead of one resource, and the same path would have to handle both "list" and "one book", which makes 404 vs. an empty list unclear.
+**1. Persistence (experiment).** Restarting the server changed nothing: the books were still there, because they live in MongoDB, not in the Node process. `docker compose down` + `up -d` also kept the data: the container was removed and recreated, but `/data/db` is the named volume `mongo-data` from `compose.yaml`, which `down` does not delete. `docker compose down -v` also removed the volume, so after `up -d` the database was empty and the list returned `[]` with `X-Total-Count: 0` until I ran the seed again.
 
-**2. Body parsing (experiment).** I moved `app.use(express.json())` below the routes. `req.body` was `undefined` in the POST handler because the JSON had not been parsed yet when the route ran. My validation then answered `400 {"error":"Request body must be a JSON object"}` even though the body was valid JSON. Middleware runs in order, so the parser has to be registered before the routes.
+**2. unique (experiment).** Creating the same book twice gave a `MongoServerError` with `code: 11000` ("E11000 duplicate key error collection: readinglist.books index: title_1_author_1"). `unique` is not a validator: Mongoose only uses it to build a unique index, and the check is done by MongoDB itself when the document is written. My `sendDbError()` helper looks for `err.code === 11000` and answers 409.
 
-**3. One response (experiment).** I removed the `return` before `res.status(404).json(...)` in `GET /api/books/:id`. The client still received the 404, but the handler kept running and called `res.json(book)` too. The server logged `Error [ERR_HTTP_HEADERS_SENT]: Cannot set headers after they are sent to the client`. A response can be sent only once; without `return` the code falls through to a second send.
+**3. Update validators (experiment).** With `findByIdAndUpdate(id, { year: 3000 })` and no options, the update was saved without any error, so the database contained an invalid book. With `{ runValidators: true }` it failed with a `ValidationError`. Even then update validators only check the fields in the update and `this` is the query, not the document, so a rule that needs two fields (rating only when read is true) does not work. With find → change → `save()` the whole document is validated, so the rating rule works when only `read` or only `rating` is sent.
 
-**4. PUT and PATCH.** PATCH is better when the user ticks "read" or picks a rating in the list: only `read`/`rating` change and the client does not need to send the whole book (requests 9 and 10 show the difference). PUT is better in the edit form, where the user sees all fields and saves the complete book; the server replaces the book with exactly what was sent, and anything left out goes back to its default.
+**4. Not found vs invalid.** A malformed id like `123` cannot be an ObjectId at all; Mongoose would throw a `CastError` when it tries to cast it. My routes check it first with `mongoose.isObjectIdOrHexString` and answer 400. A well-formed id like `64b000000000000000000000` is cast fine, the query just finds nothing and `findById` returns `null`, so the API answers 404.
 
-**5. CORS (experiment).** I started the server with `CLIENT_ORIGIN=http://localhost:9999`. The list did not load and the browser console showed that the request from `http://localhost:5173` was blocked by CORS policy because there was no matching `Access-Control-Allow-Origin` header. The server still logged the `GET /api/books` request and answered it, because CORS is enforced by the browser, not by the server; the browser just refuses to give the response to the page. curl is not a browser and does not apply the same-origin policy, so it still works.
+**5. Embedding vs referencing.** Tags are small, belong only to one book and are always read together with it, so they are embedded. Authors are shared by many books, have their own fields and their own routes, and a name change must appear in every book, so they are referenced. If tags got their own data (a description, a colour, a page listing all tags) I would move them to their own collection and reference them.
 
-**6. Validation.** Client-side checks only exist for user convenience. Anyone can send a request without our form (curl, Postman, another app, or by editing the JS in DevTools), so the server is the only place where the rules can really be enforced. Also some rules, like duplicate title + author, can only be checked on the server because only it has all the data.
+**6. Integrity and populate (experiment).** After removing my check and deleting Frank Herbert, `GET /api/books/<Dune id>` returned the book with `"author": null`: the book still stores the old ObjectId, but `populate` finds no author with that id. The client shows "(unknown author)". For a list of ten books, Mongoose sends 2 queries: one for the books, then one `authors.find({ _id: { $in: [...] } })` with all distinct author ids, and puts the results into the books in JavaScript (seen with `mongoose.set('debug', true)`).
 
-**7. State (experiment).** After I added and deleted books and restarted the server, all changes were gone and the list was back to the 6 seed books. The data lives only in the server process's memory (a variable in `booksStore.js`), so it disappears when the process stops. To keep it we need persistent storage such as a database or at least a file.
+**7. Secrets and configuration.** The real connection string is only in `server/.env`, which is in `.gitignore` and never committed. `server/.env.example` is committed with placeholder values, and `server.js`/`seed.js` only contain the local default without a password. A classmate (or a hosted database like Atlas) changes `MONGODB_URI` in their own `.env` (or in the environment), without editing any code.
 
 ## Self-study notes
 
-- **URLSearchParams:** `new URLSearchParams()` + `set(key, value)` and `toString()` builds the query string and encodes special characters (spaces, `&`, `=`, Turkish letters) safely. I skip empty values so the server only gets real filters (`api/books.js`, `listBooks`).
-- **localeCompare:** `a.localeCompare(b, 'en', { sensitivity: 'base' })` compares strings alphabetically and ignores case, unlike `<` which compares character codes. Used for sorting by title and author. Sorting is done on a copy (`[...list].sort(...)`) so the stored array is never changed.
-- **import.meta.env in Vite:** Vite exposes env variables to client code through `import.meta.env`, but only those that start with `VITE_`. The prefix prevents secrets in `.env` (e.g. passwords used by other tools) from accidentally ending up in the public JavaScript bundle.
-- **204 in Express 5:** `res.status(204).end()` sends the status with no body. Sending JSON with a 204 is wrong because a 204 must not have a body. On the client, `request()` returns `null` for 204 instead of calling `response.json()`, which would fail on an empty body.
-- **Cancelling fetch:** an `AbortController` is created in the `useEffect`; its `signal` is passed to `fetch`, and the cleanup calls `controller.abort()`. The aborted fetch rejects with an error whose `name` is `"AbortError"`; I ignore that error so it is not shown to the user, and only the newest request updates the list.
+- **Case-insensitive uniqueness:** a unique index with a collation `{ locale: 'en', strength: 2 }` compares strings ignoring case, so "Dune" and "DUNE" by the same author are a duplicate (request 10). I used the same for author names. Tested by posting the same title in upper case and checking `db.books.getIndexes()` for the `collation` field.
+- **Statistics with `$group`:** `GET /api/stats` uses two aggregation pipelines (run with `Promise.all`): one `$group` with `$sum`, `$cond` and `$avg` (`$avg` ignores `null` ratings), and one grouping by genre. The database does the counting, so the server does not load every book into memory.
+- **`isValidObjectId` vs `isObjectIdOrHexString`:** `isValidObjectId` also returns true for any 12-character string and for numbers, because they can be cast to an ObjectId. `isObjectIdOrHexString` only accepts an ObjectId or a 24-character hex string, which is what a client should send, so I use it for the 400 check.
+- **Query logging:** `mongoose.set('debug', true)` prints every command Mongoose sends. It shows that `populate` is a second `find` with `$in`, not a join.
+- **`lean()`:** returns plain objects instead of Mongoose documents. They are faster, but `toJSON` (and its transform) is not applied, so `_id` and `__v` would leak to the client. I do not use `lean()` for responses.
+- **MongoDB logs:** `docker compose logs mongo --tail 30` shows the server's JSON logs. That is how I found the kernel incompatibility that made the container restart.
 
 ## Challenges
 
-- **PATCH validation:** the merged book (old values + changes) must be valid, so un-ticking "read" on a rated book would fail. In the client, un-reading a book sends `{ read: false, rating: null }` together.
-- **Repeated query parameters:** Express 5 turns `?genre=a&genre=b` into an array, so I check `Array.isArray` for every allowed parameter before using it.
-- **Rating sort:** books without a rating must always be last, also in descending order, so the comparator handles `null` before applying the direction.
-- **Not updating the screen too early:** every change waits for the server's answer; buttons are disabled while a request is in progress, and the server's error message is shown when it fails.
+- The `mongo:8` container kept restarting on my Mac. The logs showed a known incompatibility with Linux kernel 6.19+, so I pinned the image to `mongo:8.0.4`.
+- Getting the rating rule to work for PATCH: it only works with find → change → `save()`, because the validator needs `this.read`.
+- `X-Total-Count` could not be read by the browser at first: a cross-origin response only exposes simple headers, so the server lists it in `exposedHeaders` of the `cors` options.
+- After deleting the last book on a page the list was empty; the client now goes back one page when a page is empty but the total is not 0.
