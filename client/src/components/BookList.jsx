@@ -1,15 +1,15 @@
 // Shows the books with loading, error and empty states
+import ErrorMessage from './ErrorMessage.jsx';
+
 export default function BookList({ books, loading, error, busyId, onEdit, onToggleRead, onRate, onDelete }) {
   if (loading) return <p>Loading books…</p>;
-  if (error) return <p className="error">{error}</p>;
+  if (error) return <ErrorMessage error={error} />;
   if (books.length === 0) return <p>No books match your filters.</p>;
 
   return (
-    <>
-    <p>{books.length} {books.length === 1 ? 'book' : 'books'} shown</p>
     <table>
       <thead>
-        <tr><th>Title</th><th>Author</th><th>Year</th><th>Genre</th><th>Read</th><th>Rating</th><th></th></tr>
+        <tr><th>Title</th><th>Author</th><th>Year</th><th>Genre</th><th>Tags</th><th>Read</th><th>Rating</th><th></th></tr>
       </thead>
       <tbody>
         {books.map((b) => {
@@ -17,9 +17,10 @@ export default function BookList({ books, loading, error, busyId, onEdit, onTogg
           return (
             <tr key={b.id}>
               <td>{b.title}</td>
-              <td>{b.author}</td>
+              <td>{b.author?.name ?? '(unknown author)'}</td>
               <td>{b.year}</td>
               <td>{b.genre}</td>
+              <td>{b.tags.map((t) => <span key={t} className="tag">{t}</span>)}</td>
               <td>
                 <input type="checkbox" checked={b.read} disabled={busy} onChange={() => onToggleRead(b)} />
               </td>
@@ -38,6 +39,5 @@ export default function BookList({ books, loading, error, busyId, onEdit, onTogg
         })}
       </tbody>
     </table>
-    </>
   );
 }
