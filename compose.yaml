@@ -1,7 +1,7 @@
 # Local MongoDB for the Reading List app — start it with: docker compose up -d
 services:
   mongo:
-    image: mongo:8 # pinned to a major version
+    image: mongo:8.0.4 # major 8, pinned to 8.0.4: newer 8.x images do not start on kernel 6.19+ (SERVER-121912)
     container_name: readinglist-mongo
     restart: unless-stopped
     ports:
