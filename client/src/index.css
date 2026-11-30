@@ -10,3 +10,6 @@ table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #eee; }
 .error { color: #b00020; background: #fdecee; padding: .5rem; border-radius: 6px; }
 .stats { display: flex; gap: 1.5rem; flex-wrap: wrap; }
+.tag { display: inline-block; background: #e8eefc; border-radius: 4px; padding: 0 .35rem; margin-right: .25rem; font-size: .85em; }
+.authors { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
+.error ul { margin: .25rem 0 0; }
