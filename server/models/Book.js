@@ -7,6 +7,13 @@ const currentYear = () => new Date().getFullYear();
 
 const bookSchema = new mongoose.Schema(
   {
+    // The user who owns the book; always set by the server from the token, never from the body
+    // (Kitabın sahibi; her zaman server tarafından token'dan alınır, asla gövdeden değil)
+    owner: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: [true, 'owner is required'],
+    },
     title: {
       type: String,
       required: [true, 'title is required'],
@@ -77,8 +84,9 @@ const bookSchema = new mongoose.Schema(
   }
 );
 
-// Same title (case-insensitive, via collation) + same author is a duplicate.
-// The 409 comes from this index (error code 11000), not from a manual search.
-bookSchema.index({ title: 1, author: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
+// Unique per owner: the same title (case-insensitive, via collation) + author may exist for two
+// different users, but not twice for the same user. The 409 comes from this index (code 11000).
+// (Sahip başına benzersiz: aynı başlık + yazar iki farklı kullanıcıda olabilir, aynı kullanıcıda iki kez olamaz.)
+bookSchema.index({ owner: 1, title: 1, author: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });
 
 export default mongoose.model('Book', bookSchema);
