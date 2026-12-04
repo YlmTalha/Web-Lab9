@@ -4,6 +4,7 @@ import cors from 'cors';
 import mongoose from 'mongoose';
 import Author from './models/Author.js';
 import Book, { GENRES } from './models/Book.js';
+import { requestLogger } from './middleware/logger.js';
 
 // Configuration comes from environment variables, with safe defaults
 const PORT = process.env.PORT || 3000;
@@ -22,17 +23,14 @@ if (!JWT_SECRET || JWT_SECRET.length < 32) {
 
 const app = express();
 
+// Request logger: first, so it also measures requests that fail later (ilk sırada; sonradan hata veren istekleri de ölçer)
+app.use(requestLogger);
+
 // CORS: only the client's exact origin; expose the headers the client must read
 app.use(cors({ origin: CLIENT_ORIGIN, exposedHeaders: ['X-Total-Count', 'Location'] }));
 
 // Parse JSON bodies — must be registered BEFORE the routes
 app.use(express.json());
-
-// Simple request logger
-app.use((req, res, next) => {
-  console.log(`${new Date().toISOString()} ${req.method} ${req.originalUrl}`);
-  next();
-});
 
 /* ---------- helpers ---------- */
 
