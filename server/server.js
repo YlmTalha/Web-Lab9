@@ -8,7 +8,7 @@ import Book, { GENRES } from './models/Book.js';
 import User from './models/User.js';
 import { requestLogger } from './middleware/logger.js';
 import { validateId } from './middleware/validateId.js';
-import { signToken, requireAuth } from './middleware/auth.js';
+import { signToken, requireAuth, requireRole } from './middleware/auth.js';
 
 // Configuration comes from environment variables, with safe defaults
 const PORT = process.env.PORT || 3000;
@@ -220,7 +220,8 @@ app.post('/api/authors', async (req, res, next) => {
   }
 });
 
-app.patch('/api/authors/:id', validateId, async (req, res, next) => {
+// Changing and deleting authors is for administrators only (yazar düzenleme/silme sadece yöneticiler için)
+app.patch('/api/authors/:id', requireRole('admin'), validateId, async (req, res, next) => {
   if (!isObject(req.body)) return res.status(400).json({ error: 'Request body must be a JSON object' });
   try {
     const author = await Author.findById(req.params.id);
@@ -233,7 +234,7 @@ app.patch('/api/authors/:id', validateId, async (req, res, next) => {
   }
 });
 
-app.delete('/api/authors/:id', validateId, async (req, res) => {
+app.delete('/api/authors/:id', requireRole('admin'), validateId, async (req, res) => {
   const author = await Author.findById(req.params.id);
   if (!author) return res.status(404).json({ error: `Author ${req.params.id} not found` });
   // Referential integrity: MongoDB does not check this for us
