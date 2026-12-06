@@ -5,6 +5,7 @@ import mongoose from 'mongoose';
 import Author from './models/Author.js';
 import Book, { GENRES } from './models/Book.js';
 import { requestLogger } from './middleware/logger.js';
+import { validateId } from './middleware/validateId.js';
 
 // Configuration comes from environment variables, with safe defaults
 const PORT = process.env.PORT || 3000;
@@ -41,15 +42,6 @@ const pick = (body, fields) =>
   Object.fromEntries(fields.filter((f) => body[f] !== undefined).map((f) => [f, body[f]]));
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
-
-// A malformed id is a 400 (returns false); a valid id that matches nothing is a 404 later
-function checkId(req, res) {
-  if (!mongoose.isObjectIdOrHexString(req.params.id)) {
-    res.status(400).json({ error: `Invalid id "${req.params.id}": must be a 24-character hex ObjectId` });
-    return false;
-  }
-  return true;
-}
 
 // Translates database errors in ONE place. Returns true when a response was sent.
 function sendDbError(err, res) {
@@ -134,8 +126,7 @@ app.get('/api/authors', async (req, res) => {
   res.json(authors);
 });
 
-app.get('/api/authors/:id', async (req, res) => {
-  if (!checkId(req, res)) return;
+app.get('/api/authors/:id', validateId, async (req, res) => {
   const author = await Author.findById(req.params.id);
   if (!author) return res.status(404).json({ error: `Author ${req.params.id} not found` });
   res.json(author);
@@ -150,8 +141,7 @@ app.post('/api/authors', async (req, res, next) => {
   }
 });
 
-app.patch('/api/authors/:id', async (req, res, next) => {
-  if (!checkId(req, res)) return;
+app.patch('/api/authors/:id', validateId, async (req, res, next) => {
   if (!isObject(req.body)) return res.status(400).json({ error: 'Request body must be a JSON object' });
   try {
     const author = await Author.findById(req.params.id);
@@ -164,8 +154,7 @@ app.patch('/api/authors/:id', async (req, res, next) => {
   }
 });
 
-app.delete('/api/authors/:id', async (req, res) => {
-  if (!checkId(req, res)) return;
+app.delete('/api/authors/:id', validateId, async (req, res) => {
   const author = await Author.findById(req.params.id);
   if (!author) return res.status(404).json({ error: `Author ${req.params.id} not found` });
   // Referential integrity: MongoDB does not check this for us
@@ -191,8 +180,7 @@ app.get('/api/books', async (req, res) => {
   res.set('X-Total-Count', String(total)).json(books);
 });
 
-app.get('/api/books/:id', async (req, res) => {
-  if (!checkId(req, res)) return;
+app.get('/api/books/:id', validateId, async (req, res) => {
   const book = await Book.findById(req.params.id).populate('author', 'name');
   if (!book) return res.status(404).json({ error: `Book ${req.params.id} not found` });
   res.json(book);
@@ -211,8 +199,7 @@ app.post('/api/books', async (req, res, next) => {
 });
 
 // PUT: complete body; optional fields that are omitted go back to their defaults
-app.put('/api/books/:id', async (req, res, next) => {
-  if (!checkId(req, res)) return;
+app.put('/api/books/:id', validateId, async (req, res, next) => {
   if (!isObject(req.body)) return res.status(400).json({ error: 'Request body must be a JSON object' });
   const data = pick(req.body, BOOK_FIELDS);
   try {
@@ -237,8 +224,7 @@ app.put('/api/books/:id', async (req, res, next) => {
 });
 
 // PATCH: only the fields sent change; the merged book is validated on save()
-app.patch('/api/books/:id', async (req, res, next) => {
-  if (!checkId(req, res)) return;
+app.patch('/api/books/:id', validateId, async (req, res, next) => {
   if (!isObject(req.body)) return res.status(400).json({ error: 'Request body must be a JSON object' });
   const changes = pick(req.body, BOOK_FIELDS);
   try {
@@ -254,8 +240,7 @@ app.patch('/api/books/:id', async (req, res, next) => {
   }
 });
 
-app.delete('/api/books/:id', async (req, res) => {
-  if (!checkId(req, res)) return;
+app.delete('/api/books/:id', validateId, async (req, res) => {
   const deleted = await Book.findByIdAndDelete(req.params.id);
   if (!deleted) return res.status(404).json({ error: `Book ${req.params.id} not found` });
   res.status(204).end();
