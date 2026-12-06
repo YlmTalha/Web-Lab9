@@ -185,8 +185,16 @@ app.post('/api/auth/login', async (req, res) => {
   res.json({ token: signToken(user), user });
 });
 
+/* ---------- everything below needs a valid token ---------- */
+
+// requireAuth is applied to path prefixes, so a route added later under these paths is protected
+// automatically. Public routes (register, login) are registered above this line.
+// (requireAuth yol önekleriyle uygulanır; bu yollara sonradan eklenen bir route da otomatik korunur.
+//  Herkese açık route'lar bu satırın üstünde.)
+app.use(['/api/me', '/api/books', '/api/authors', '/api/stats'], requireAuth);
+
 // GET /api/me — the user the token belongs to (token'ın ait olduğu kullanıcı)
-app.get('/api/me', requireAuth, (req, res) => {
+app.get('/api/me', (req, res) => {
   res.json(req.user);
 });
 
