@@ -2,10 +2,13 @@
 import express from 'express';
 import cors from 'cors';
 import mongoose from 'mongoose';
+import bcrypt from 'bcrypt';
 import Author from './models/Author.js';
 import Book, { GENRES } from './models/Book.js';
+import User from './models/User.js';
 import { requestLogger } from './middleware/logger.js';
 import { validateId } from './middleware/validateId.js';
+import { signToken, requireAuth } from './middleware/auth.js';
 
 // Configuration comes from environment variables, with safe defaults
 const PORT = process.env.PORT || 3000;
@@ -57,7 +60,10 @@ function sendDbError(err, res) {
     return true;
   }
   if (err?.code === 11000) {
-    res.status(409).json({ error: 'A record with the same unique fields already exists', details: [JSON.stringify(err.keyValue)] });
+    // keyValue shows the collation key, not the text, so name the fields from keyPattern instead
+    // (keyValue metni değil collation anahtarını gösterir; bu yüzden alanları keyPattern'den adlandırıyoruz)
+    const fields = Object.keys(err.keyPattern ?? {}).join(' + ');
+    res.status(409).json({ error: 'A record with the same unique fields already exists', details: [`duplicate value for: ${fields}`] });
     return true;
   }
   return false; // a real server error: the caller passes it on with next(err)
@@ -118,6 +124,71 @@ function parseListQuery(query) {
     skip: (Number(page) - 1) * Number(limit),
   };
 }
+
+/* ---------- authentication (public routes) ---------- */
+
+const BCRYPT_COST = 12; // cost factor: each +1 doubles the work (maliyet: her +1 işi iki katına çıkarır)
+
+// A hash of a random password, compared when the e-mail is unknown, so an unknown e-mail
+// takes as long as a wrong password and the timing does not reveal which e-mails exist.
+// (Bilinmeyen e-postada karşılaştırılan sahte hash; böylece yanıt süresi hangi e-postaların kayıtlı
+//  olduğunu ele vermez.)
+const DUMMY_HASH = await bcrypt.hash(crypto.randomUUID(), BCRYPT_COST);
+
+// Checks the two credential fields; returns an error message or null (iki alanı kontrol eder)
+function checkCredentials(body, { forRegister }) {
+  if (!isObject(body) || typeof body.email !== 'string' || typeof body.password !== 'string') {
+    return 'email and password are required and must be strings';
+  }
+  if (forRegister) {
+    // bcrypt only uses the first 72 BYTES; a longer password would be silently cut
+    // (bcrypt sadece ilk 72 BAYTI kullanır; daha uzun şifre sessizce kesilirdi)
+    if (body.password.length < 8 || Buffer.byteLength(body.password, 'utf8') > 72) {
+      return 'password must be at least 8 characters and at most 72 bytes';
+    }
+  }
+  return null;
+}
+
+// POST /api/auth/register — creates a normal user. Any "role" in the body is ignored.
+// (normal bir kullanıcı oluşturur; gövdedeki "role" yok sayılır)
+app.post('/api/auth/register', async (req, res, next) => {
+  const problem = checkCredentials(req.body, { forRegister: true });
+  if (problem) return res.status(400).json({ error: problem });
+  try {
+    const passwordHash = await bcrypt.hash(req.body.password, BCRYPT_COST);
+    // Only email and passwordHash are passed: role always gets its default "user"
+    // (Sadece email ve passwordHash veriliyor: role her zaman varsayılan "user" olur)
+    const user = await new User({ email: req.body.email, passwordHash }).save();
+    res.status(201).location('/api/me').json(user); // toJSON removes the hash (toJSON hash'i siler)
+  } catch (err) {
+    if (!sendDbError(err, res)) next(err); // duplicate e-mail → 11000 → 409
+  }
+});
+
+// POST /api/auth/login — checks the credentials and returns { token, user }
+// (bilgileri kontrol eder ve { token, user } döner)
+app.post('/api/auth/login', async (req, res) => {
+  const problem = checkCredentials(req.body, { forRegister: false });
+  if (problem) return res.status(400).json({ error: problem });
+
+  const user = await User.findOne({ email: req.body.email.trim().toLowerCase() }).select('+passwordHash');
+  // Always run one bcrypt comparison, with the dummy hash when the user does not exist
+  // (Kullanıcı yoksa sahte hash ile de olsa her zaman bir bcrypt karşılaştırması yapılır)
+  const ok = await bcrypt.compare(req.body.password, user?.passwordHash ?? DUMMY_HASH);
+  if (!user || !ok) {
+    // Same status, same message and same header for an unknown e-mail and a wrong password
+    // (Bilinmeyen e-posta ve yanlış şifre için aynı kod, aynı mesaj, aynı header)
+    res.set('WWW-Authenticate', 'Bearer');
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
+  res.json({ token: signToken(user), user });
+});
+
+// GET /api/me — the user the token belongs to (token'ın ait olduğu kullanıcı)
+app.get('/api/me', requireAuth, (req, res) => {
+  res.json(req.user);
+});
 
 /* ---------- authors ---------- */
 
@@ -293,7 +364,7 @@ app.use((err, req, res, next) => {
 
 try {
   await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 });
-  await Promise.all([Author.init(), Book.init()]); // unique indexes are ready before requests
+  await Promise.all([Author.init(), Book.init(), User.init()]); // unique indexes are ready before requests
   app.listen(PORT, () => {
     console.log(`Reading List API on http://localhost:${PORT} (allowed origin: ${CLIENT_ORIGIN})`);
   });
