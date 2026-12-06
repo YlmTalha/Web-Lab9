@@ -247,9 +247,15 @@ app.delete('/api/authors/:id', validateId, async (req, res) => {
 
 /* ---------- books ---------- */
 
+// Every book query includes the owner, so a user only ever sees their own books
+// (Her kitap sorgusu sahibi içerir; böylece kullanıcı sadece kendi kitaplarını görür)
+const ownBook = (req) => ({ _id: req.params.id, owner: req.user._id });
+const NOT_FOUND_BOOK = { error: 'Book not found' }; // same answer for "missing" and "someone else's" (yok ve başkasının için aynı cevap)
+
 app.get('/api/books', async (req, res) => {
   const parsed = parseListQuery(req.query);
   if (parsed.error) return res.status(400).json({ error: parsed.error });
+  parsed.filter.owner = req.user._id; // only my books (sadece benim kitaplarım)
 
   // The page and the total count run at the same time
   const [books, total] = await Promise.all([
@@ -260,8 +266,8 @@ app.get('/api/books', async (req, res) => {
 });
 
 app.get('/api/books/:id', validateId, async (req, res) => {
-  const book = await Book.findById(req.params.id).populate('author', 'name');
-  if (!book) return res.status(404).json({ error: `Book ${req.params.id} not found` });
+  const book = await Book.findOne(ownBook(req)).populate('author', 'name');
+  if (!book) return res.status(404).json(NOT_FOUND_BOOK);
   res.json(book);
 });
 
@@ -269,7 +275,9 @@ app.post('/api/books', async (req, res, next) => {
   const data = pick(req.body ?? {}, BOOK_FIELDS);
   try {
     if (!(await checkAuthorExists(data.author, res))) return;
-    const book = await new Book(data).save();
+    // The owner always comes from the token; an "owner" in the body was already dropped by pick()
+    // (Sahip her zaman token'dan gelir; gövdedeki "owner" pick() tarafından zaten atıldı)
+    const book = await new Book({ ...data, owner: req.user._id }).save();
     await book.populate('author', 'name');
     res.status(201).location(`/api/books/${book.id}`).json(book);
   } catch (err) {
@@ -282,8 +290,8 @@ app.put('/api/books/:id', validateId, async (req, res, next) => {
   if (!isObject(req.body)) return res.status(400).json({ error: 'Request body must be a JSON object' });
   const data = pick(req.body, BOOK_FIELDS);
   try {
-    const book = await Book.findById(req.params.id);
-    if (!book) return res.status(404).json({ error: `Book ${req.params.id} not found` });
+    const book = await Book.findOne(ownBook(req));
+    if (!book) return res.status(404).json(NOT_FOUND_BOOK);
     if (!(await checkAuthorExists(data.author, res))) return;
     book.set({
       title: data.title,
@@ -307,8 +315,8 @@ app.patch('/api/books/:id', validateId, async (req, res, next) => {
   if (!isObject(req.body)) return res.status(400).json({ error: 'Request body must be a JSON object' });
   const changes = pick(req.body, BOOK_FIELDS);
   try {
-    const book = await Book.findById(req.params.id);
-    if (!book) return res.status(404).json({ error: `Book ${req.params.id} not found` });
+    const book = await Book.findOne(ownBook(req));
+    if (!book) return res.status(404).json(NOT_FOUND_BOOK);
     if (!(await checkAuthorExists(changes.author, res))) return;
     book.set(changes);
     await book.save();
@@ -320,16 +328,19 @@ app.patch('/api/books/:id', validateId, async (req, res, next) => {
 });
 
 app.delete('/api/books/:id', validateId, async (req, res) => {
-  const deleted = await Book.findByIdAndDelete(req.params.id);
-  if (!deleted) return res.status(404).json({ error: `Book ${req.params.id} not found` });
+  const deleted = await Book.findOneAndDelete(ownBook(req));
+  if (!deleted) return res.status(404).json(NOT_FOUND_BOOK);
   res.status(204).end();
 });
 
 /* ---------- statistics (aggregation pipeline, computed on every request) ---------- */
 
+// Statistics only from the caller's own books (istatistik sadece çağıranın kendi kitaplarından)
 app.get('/api/stats', async (req, res) => {
+  const mine = { $match: { owner: req.user._id } };
   const [totals, genres] = await Promise.all([
     Book.aggregate([
+      mine,
       {
         $group: {
           _id: null,
@@ -339,7 +350,7 @@ app.get('/api/stats', async (req, res) => {
         },
       },
     ]),
-    Book.aggregate([{ $group: { _id: '$genre', count: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
+    Book.aggregate([mine, { $group: { _id: '$genre', count: { $sum: 1 } } }, { $sort: { _id: 1 } }]),
   ]);
 
   const t = totals[0] ?? { total: 0, read: 0, averageRating: null };
@@ -372,7 +383,9 @@ app.use((err, req, res, next) => {
 
 try {
   await mongoose.connect(MONGODB_URI, { serverSelectionTimeoutMS: 3000 });
-  await Promise.all([Author.init(), Book.init(), User.init()]); // unique indexes are ready before requests
+  // syncIndexes also drops the old (title, author) index from Assignment 10, which would block
+  // the same book for two users (eski (başlık, yazar) index'ini de siler; o kalsaydı aynı kitap iki kullanıcıda olamazdı)
+  await Promise.all([Author.init(), Book.syncIndexes(), User.init()]); // indexes are ready before requests
   app.listen(PORT, () => {
     console.log(`Reading List API on http://localhost:${PORT} (allowed origin: ${CLIENT_ORIGIN})`);
   });
