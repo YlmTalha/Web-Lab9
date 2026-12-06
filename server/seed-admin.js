@@ -27,7 +27,7 @@ try {
   const admin = await User.findOneAndUpdate(
     { email: ADMIN_EMAIL.trim().toLowerCase() },
     { passwordHash, role: 'admin' },
-    { upsert: true, new: true, runValidators: true, setDefaultsOnInsert: true }
+    { upsert: true, returnDocument: 'after', runValidators: true, setDefaultsOnInsert: true }
   );
   console.log(`Administrator ready: ${admin.email}`);
 } catch (err) {
