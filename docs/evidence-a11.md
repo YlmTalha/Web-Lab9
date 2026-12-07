@@ -1,7 +1,7 @@
 **1. Register (201) — the response contains no hash**
 
 ```
-$ curl --include -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"student1796639030@example.com","password":"<SEED_PASSWORD>"}'
+$ curl --include -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"student1796639177@example.com","password":"<SEED_PASSWORD>"}'
 HTTP/1.1 201 Created
 Access-Control-Allow-Origin: http://localhost:5173
 Access-Control-Expose-Headers: X-Total-Count,Location
@@ -9,14 +9,14 @@ Location: /api/me
 Content-Type: application/json; charset=utf-8
 Content-Length: 165
 
-{"email":"student1796639030@example.com","role":"user","createdAt":"2026-12-07T10:23:50.963Z","updatedAt":"2026-12-07T10:23:50.963Z","id":"6b168936ad8197e234693907"}
+{"email":"student1796639177@example.com","role":"user","createdAt":"2026-12-07T10:26:17.324Z","updatedAt":"2026-12-07T10:26:17.324Z","id":"6b1689c9afe0787e13a7c3b6"}
 
 ```
 
 **2. Register with an extra "role": "admin" — still a normal user (201)**
 
 ```
-$ curl --include -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"sneaky1796639030@example.com","password":"<SEED_PASSWORD>","role":"admin"}'
+$ curl --include -X POST http://localhost:3000/api/auth/register -H 'Content-Type: application/json' -d '{"email":"sneaky1796639177@example.com","password":"<SEED_PASSWORD>","role":"admin"}'
 HTTP/1.1 201 Created
 Access-Control-Allow-Origin: http://localhost:5173
 Access-Control-Expose-Headers: X-Total-Count,Location
@@ -24,7 +24,7 @@ Location: /api/me
 Content-Type: application/json; charset=utf-8
 Content-Length: 164
 
-{"email":"sneaky1796639030@example.com","role":"user","createdAt":"2026-12-07T10:23:51.198Z","updatedAt":"2026-12-07T10:23:51.198Z","id":"6b168937ad8197e234693908"}
+{"email":"sneaky1796639177@example.com","role":"user","createdAt":"2026-12-07T10:26:17.557Z","updatedAt":"2026-12-07T10:26:17.557Z","id":"6b1689c9afe0787e13a7c3b7"}
 
 ```
 
@@ -80,7 +80,7 @@ Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
 Content-Length: 362
 
-{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2YjE2ODkzMTQwNDA5MGIxMzU2OWU5MTgiLCJyb2xlIjoidXNlciIsImlhdCI6MTc5NjYzOTAzMSwiZXhwIjoxNzk2NjQyNjMxfQ.D1e0D6aXA0-kWyVw_yS_2C822W5oxPu5fhhvxPUXQ64","user":{"email":"ali@example.com","role":"user","createdAt":"2026-12-07T10:23:45.593Z","updatedAt":"2026-12-07T10:23:45.593Z","id":"6b168931404090b13569e918"}}
+{"token":"eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI2YjE2ODk4ZjhkNWNmMGQ3YzFiN2Y4YjIiLCJyb2xlIjoidXNlciIsImlhdCI6MTc5NjYzOTE3OCwiZXhwIjoxNzk2NjQyNzc4fQ.L6K771cq0h4Kd_EgKPOO7phJT82prP_iTskQ59yemQc","user":{"email":"ali@example.com","role":"user","createdAt":"2026-12-07T10:25:19.074Z","updatedAt":"2026-12-07T10:25:19.074Z","id":"6b16898f8d5cf0d7c1b7f8b2"}}
 
 ```
 
@@ -124,7 +124,7 @@ Access-Control-Expose-Headers: X-Total-Count,Location
 Content-Type: application/json; charset=utf-8
 Content-Length: 151
 
-{"email":"ali@example.com","role":"user","createdAt":"2026-12-07T10:23:45.593Z","updatedAt":"2026-12-07T10:23:45.593Z","id":"6b168931404090b13569e918"}
+{"email":"ali@example.com","role":"user","createdAt":"2026-12-07T10:25:19.074Z","updatedAt":"2026-12-07T10:25:19.074Z","id":"6b16898f8d5cf0d7c1b7f8b2"}
 
 ```
 
@@ -176,7 +176,7 @@ Content-Length: 36
 **13. Ali asks for one of Ayşe's books (404, same as a missing book)**
 
 ```
-$ curl --include http://localhost:3000/api/books/6b168931404090b13569e924 -H 'Authorization: Bearer <token>'
+$ curl --include http://localhost:3000/api/books/6b16898f8d5cf0d7c1b7f8be -H 'Authorization: Bearer <token>'
 HTTP/1.1 404 Not Found
 Access-Control-Allow-Origin: http://localhost:5173
 Access-Control-Expose-Headers: X-Total-Count,Location
@@ -190,22 +190,22 @@ Content-Length: 26
 **14. Ali creates a book with "owner": Ayşe's id — the owner is still Ali (201)**
 
 ```
-$ curl --include -X POST http://localhost:3000/api/books -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{"title":"Owner Test","author":"6b168931404090b13569e91b","year":2020,"owner":"6b168931404090b13569e919"}'
+$ curl --include -X POST http://localhost:3000/api/books -H 'Authorization: Bearer <token>' -H 'Content-Type: application/json' -d '{"title":"Owner Test","author":"6b16898f8d5cf0d7c1b7f8b5","year":2020,"owner":"6b16898f8d5cf0d7c1b7f8b3"}'
 HTTP/1.1 201 Created
 Access-Control-Allow-Origin: http://localhost:5173
 Access-Control-Expose-Headers: X-Total-Count,Location
-Location: /api/books/6b168939ad8197e23469390b
+Location: /api/books/6b1689cbafe0787e13a7c3ba
 Content-Type: application/json; charset=utf-8
 Content-Length: 298
 
-{"owner":"6b168931404090b13569e918","title":"Owner Test","author":{"name":"Frank Herbert","id":"6b168931404090b13569e91b"},"year":2020,"genre":"other","read":false,"rating":null,"tags":[],"createdAt":"2026-12-07T10:23:53.300Z","updatedAt":"2026-12-07T10:23:53.300Z","id":"6b168939ad8197e23469390b"}
+{"owner":"6b16898f8d5cf0d7c1b7f8b2","title":"Owner Test","author":{"name":"Frank Herbert","id":"6b16898f8d5cf0d7c1b7f8b5"},"year":2020,"genre":"other","read":false,"rating":null,"tags":[],"createdAt":"2026-12-07T10:26:19.705Z","updatedAt":"2026-12-07T10:26:19.705Z","id":"6b1689cbafe0787e13a7c3ba"}
 
 ```
 
 **15. A normal user deletes an author (403)**
 
 ```
-$ curl --include -X DELETE http://localhost:3000/api/authors/6b168931404090b13569e91b -H 'Authorization: Bearer <token>'
+$ curl --include -X DELETE http://localhost:3000/api/authors/6b16898f8d5cf0d7c1b7f8b5 -H 'Authorization: Bearer <token>'
 HTTP/1.1 403 Forbidden
 Access-Control-Allow-Origin: http://localhost:5173
 Access-Control-Expose-Headers: X-Total-Count,Location
@@ -219,30 +219,25 @@ Content-Length: 43
 **16. The administrator deletes an author who still has books (409)**
 
 ```
-$ curl --include -X DELETE http://localhost:3000/api/authors/6b168931404090b13569e91b -H 'Authorization: Bearer undefined'
-HTTP/1.1 401 Unauthorized
+$ curl --include -X DELETE http://localhost:3000/api/authors/6b16898f8d5cf0d7c1b7f8b5 -H 'Authorization: Bearer <token>'
+HTTP/1.1 409 Conflict
 Access-Control-Allow-Origin: http://localhost:5173
 Access-Control-Expose-Headers: X-Total-Count,Location
-WWW-Authenticate: Bearer
 Content-Type: application/json; charset=utf-8
-Content-Length: 36
+Content-Length: 72
 
-{"error":"Invalid or expired token"}
+{"error":"Frank Herbert still has 4 book(s); delete or move them first"}
 
 ```
 
 **17. The administrator deletes an author without books (204)**
 
 ```
-$ curl --include -X DELETE http://localhost:3000/api/authors/6b168939ad8197e23469390c -H 'Authorization: Bearer undefined'
-HTTP/1.1 401 Unauthorized
+$ curl --include -X DELETE http://localhost:3000/api/authors/6b1689cbafe0787e13a7c3bb -H 'Authorization: Bearer <token>'
+HTTP/1.1 204 No Content
 Access-Control-Allow-Origin: http://localhost:5173
 Access-Control-Expose-Headers: X-Total-Count,Location
-WWW-Authenticate: Bearer
-Content-Type: application/json; charset=utf-8
-Content-Length: 36
 
-{"error":"Invalid or expired token"}
 
 ```
 
@@ -293,28 +288,28 @@ Content-Length: 0
 ```
 $ docker compose exec mongo mongosh readinglist --quiet --eval "db.users.findOne()"
 {
-  _id: ObjectId('6b168931404090b13569e918'),
-  email: 'ali@example.com',
-  passwordHash: '$2b$12$zC9wAw/HKOVxPXmKsEHmmeq3/nYyGs3G5vzFAS6WJkWnWk8x2j8g6',
+  _id: ObjectId('6b16898f8d5cf0d7c1b7f8b3'),
+  email: 'ayse@example.com',
+  passwordHash: '$2b$12$jdK3W5H3yGQNr.VfZjQnDu28ZrHLoXZCrbMhCMvkvl2fJ4BwyRPPu',
   role: 'user',
-  createdAt: ISODate('2026-12-07T10:23:45.593Z'),
-  updatedAt: ISODate('2026-12-07T10:23:45.593Z'),
+  createdAt: ISODate('2026-12-07T10:25:19.074Z'),
+  updatedAt: ISODate('2026-12-07T10:25:19.074Z'),
   __v: 0
 }
 
 $ docker compose exec mongo mongosh readinglist --quiet --eval "db.books.findOne()"
 {
-  _id: ObjectId('6b168931404090b13569e922'),
-  owner: ObjectId('6b168931404090b13569e918'),
-  title: 'The Hobbit',
-  author: ObjectId('6b168931404090b13569e91c'),
-  year: 1937,
-  genre: 'fantasy',
-  read: true,
-  rating: 4,
-  tags: [ 'classic' ],
-  createdAt: ISODate('2026-12-07T10:23:45.601Z'),
-  updatedAt: ISODate('2026-12-07T10:23:45.601Z'),
+  _id: ObjectId('6b16898f8d5cf0d7c1b7f8bb'),
+  owner: ObjectId('6b16898f8d5cf0d7c1b7f8b2'),
+  title: 'Dune Messiah',
+  author: ObjectId('6b16898f8d5cf0d7c1b7f8b5'),
+  year: 1969,
+  genre: 'fiction',
+  read: false,
+  rating: null,
+  tags: [],
+  createdAt: ISODate('2026-12-07T10:25:19.088Z'),
+  updatedAt: ISODate('2026-12-07T10:25:19.088Z'),
   __v: 0
 }
 ```
