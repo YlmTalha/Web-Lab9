@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import ErrorMessage from './ErrorMessage.jsx';
 
-export default function AuthorPanel({ authors, onAdd, onDelete }) {
+export default function AuthorPanel({ authors, isAdmin, onAdd, onRename, onDelete }) {
   const [name, setName] = useState('');
   const [born, setBorn] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -21,6 +21,20 @@ export default function AuthorPanel({ authors, onAdd, onDelete }) {
       setError(err);
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  async function handleRename(author) {
+    const name = window.prompt('New name for this author', author.name);
+    if (name === null || name.trim() === author.name) return;
+    setBusyId(author.id);
+    setError(null);
+    try {
+      await onRename(author, name);
+    } catch (err) {
+      setError(err); // e.g. 403 or a duplicate name (örn. 403 ya da aynı isim)
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -50,7 +64,14 @@ export default function AuthorPanel({ authors, onAdd, onDelete }) {
         {authors.map((a) => (
           <li key={a.id}>
             {a.name}{a.born ? ` (${a.born})` : ''}{' '}
-            <button disabled={busyId === a.id} onClick={() => handleDelete(a)}>Delete</button>
+            {/* Only administrators see these buttons; the server enforces the same rule
+                (Bu butonları sadece yöneticiler görür; aynı kuralı server da uygular) */}
+            {isAdmin && (
+              <>
+                <button disabled={busyId === a.id} onClick={() => handleRename(a)}>Edit</button>{' '}
+                <button disabled={busyId === a.id} onClick={() => handleDelete(a)}>Delete</button>
+              </>
+            )}
           </li>
         ))}
       </ul>

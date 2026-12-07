@@ -8,10 +8,12 @@ import StatsPanel from '../components/StatsPanel.jsx';
 import AuthorPanel from '../components/AuthorPanel.jsx';
 import Pagination from '../components/Pagination.jsx';
 import ErrorMessage from '../components/ErrorMessage.jsx';
+import { useAuth } from '../AuthContext.jsx';
 
 const LIMIT = 5; // books per page
 
 export default function BooksPage() {
+  const { user, isAdmin, logout } = useAuth();
   const [query, setQuery] = useState(DEFAULT_QUERY);
   const [books, setBooks] = useState([]);
   const [total, setTotal] = useState(0);
@@ -124,6 +126,14 @@ export default function BooksPage() {
     loadAuthors();
   }
 
+  // Admin only on the server; a non-admin would get the server's 403 message
+  // (Server'da sadece admin; admin olmayan biri server'ın 403 mesajını görür)
+  async function renameAuthor(author, name) {
+    const saved = await authorsApi.updateAuthor(author.id, { name });
+    setAuthors((prev) => prev.map((a) => (a.id === saved.id ? saved : a)));
+    setReloadKey((k) => k + 1); // book rows show the author's name (kitap satırları yazar adını gösterir)
+  }
+
   async function removeAuthor(author) {
     await authorsApi.deleteAuthor(author.id); // throws the 409 message if the author has books
     setAuthors((prev) => prev.filter((a) => a.id !== author.id));
@@ -132,7 +142,13 @@ export default function BooksPage() {
 
   return (
     <main>
-      <h1>Reading List</h1>
+      <header className="userbar">
+        <h1>Reading List</h1>
+        <div>
+          Signed in as <strong>{user.email}</strong> ({user.role}){' '}
+          <button onClick={() => logout()}>Log out</button>
+        </div>
+      </header>
 
       <section>
         <StatsPanel stats={stats} error={statsError} />
@@ -159,7 +175,7 @@ export default function BooksPage() {
       </section>
 
       <section>
-        <AuthorPanel authors={authors} onAdd={addAuthor} onDelete={removeAuthor} />
+        <AuthorPanel authors={authors} isAdmin={isAdmin} onAdd={addAuthor} onRename={renameAuthor} onDelete={removeAuthor} />
       </section>
     </main>
   );
