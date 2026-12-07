@@ -15,6 +15,15 @@ J='Content-Type: application/json'
 # reads one value from JSON on stdin, e.g. json ".token" (stdin'deki JSON'dan bir değer okur)
 json() { node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{try{console.log(eval('('+s+')'+process.argv[1]))}catch{console.log('')}})" "$1"; }
 mask() { sed -e "s/$SEED_PASSWORD/<SEED_PASSWORD>/g" -e "s/$ADMIN_PASSWORD/<ADMIN_PASSWORD>/g" -E -e 's/(Bearer )[A-Za-z0-9._-]{20,}/\1<token>/g'; }
+# Stop early when the API is not reachable (API'ye ulaşılamıyorsa baştan dur)
+if [ "$(curl -s -o /dev/null -w '%{http_code}' "$B/me")" = "000" ]; then
+  echo "The API at $B is not reachable. Start it first: cd server && npm run dev"
+  exit 1
+fi
+if [ -z "$SEED_PASSWORD" ] || [ -z "$ADMIN_PASSWORD" ]; then
+  echo "SEED_PASSWORD and ADMIN_PASSWORD must be set in server/.env"
+  exit 1
+fi
 : > "$OUT"
 
 # run "<title>" curl-args...  — passwords and tokens are masked in the printed command
