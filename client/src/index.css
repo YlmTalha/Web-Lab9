@@ -13,3 +13,9 @@ th, td { text-align: left; padding: .4rem; border-bottom: 1px solid #eee; }
 .tag { display: inline-block; background: #e8eefc; border-radius: 4px; padding: 0 .35rem; margin-right: .25rem; font-size: .85em; }
 .authors { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: .5rem 1rem; }
 .error ul { margin: .25rem 0 0; }
+.login { max-width: 420px; }
+.stack { flex-direction: column; align-items: stretch; }
+.stack label { display: flex; flex-direction: column; gap: .25rem; }
+.notice { background: #fff6dd; border: 1px solid #f0d78a; padding: .5rem; border-radius: 6px; }
+button.link { background: none; border: none; color: #2a5bd7; padding: 0; text-decoration: underline; }
+.userbar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
